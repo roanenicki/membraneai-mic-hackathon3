@@ -79,14 +79,25 @@ def cmd_predict(a):
         m = _rso(prob > a.thr, int(a.min_area_nm2 / px ** 2))
         stem = os.path.splitext(os.path.basename(f))[0]
         skio.imsave(os.path.join(a.out, "masks", stem + "_mask.png"), (m * 255).astype(np.uint8), check_contrast=False)
-        fig, ax = plt.subplots(figsize=(8, 8))
-        ax.imshow(img, cmap="gray"); ax.imshow(np.ma.masked_where(~m, m), cmap="autumn", alpha=0.5); ax.axis("off")
+        # gauche : image brute ; droite : masque prédit en surimpression (lisible par la revue Claude)
+        fig, axs = plt.subplots(1, 2, figsize=(16, 8))
+        axs[0].imshow(img, cmap="gray")
+        axs[1].imshow(img, cmap="gray"); axs[1].imshow(np.ma.masked_where(~m, m), cmap="autumn", alpha=0.5)
+        for ax in axs: ax.axis("off")
         fig.savefig(os.path.join(a.out, "overlays", stem + ".png"), dpi=72, bbox_inches="tight"); plt.close(fig)
         rows.append({"image": stem, "modality": modality(f), "px_nm": px, **quantify(m, px)})
         print(f"[{i + 1}/{len(raw)}] {stem}", {k: round(v, 2) if isinstance(v, float) else v for k, v in rows[-1].items() if k.startswith(("thick", "n_", "total"))})
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(a.out, "quantification.csv"), index=False)
     print(df.groupby("modality")[["thickness_mean_nm", "irregularity_cv", "continuity_index", "interruptions_per_10um"]].describe().T)
+
+
+def cmd_review(a):
+    from .claude_review import review_overlays, write_report
+    dry = not a.run
+    review_overlays(a.pred, dry_run=dry, effort=a.effort, limit=a.limit)
+    if not a.no_report:
+        write_report(a.pred, dry_run=dry)
 
 
 def main(argv=None):
@@ -113,6 +124,14 @@ def main(argv=None):
     p.add_argument("--thr", type=float, default=0.5)
     p.add_argument("--min-area-nm2", type=float, default=2e5)
     p.add_argument("--no-tta", action="store_true")
+    r = sub.add_parser("review", help="revue des overlays et rapport par Claude (simulation par défaut)")
+    r.set_defaults(fn=cmd_review)
+    r.add_argument("--pred", required=True, help="dossier de sortie de 'predict'")
+    r.add_argument("--run", action="store_true",
+                   help="faire vraiment les appels (utilise les crédits de la clé MEMBRANEAI_ANTHROPIC_KEY)")
+    r.add_argument("--limit", type=int, default=None, help="ne revoir que les N premières images")
+    r.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    r.add_argument("--no-report", action="store_true", help="revue seule, sans rapport")
     a = ap.parse_args(argv)
     a.fn(a)
 

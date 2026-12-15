@@ -17,3 +17,24 @@ python -m membraneai.cli train   --data DATA --out runs/unet1 --epochs 40
 python -m membraneai.cli predict --data DATA --ckpt runs/unet1/best.pt --out runs/unet1/pred
 ```
 Test sans données : `python tests/make_synthetic.py /tmp/synth` puis les mêmes commandes avec `--data /tmp/synth --weights none`.
+
+## Revue et rapport par Claude
+
+Après `predict`, la commande `review` ajoute une couche Claude :
+
+- **Revue :** Claude regarde chaque overlay (image brute à gauche, masque prédit à droite) avec ses mesures, et signale le collagène pris pour la lame basale, les segments manqués et les coupures artificielles. Sortie : `claude_review.csv` (verdict, confiance, fiabilité de la quantification).
+- **Rapport :** Claude rédige, à partir de `quantification.csv`, de la revue et des scores de validation, une interprétation biologique prudente pour le résumé de 1 à 2 pages. Sortie : `claude_report.md`. Il n'utilise que les chiffres fournis.
+
+```bash
+# Simulation (par défaut) : prépare les requêtes, aucun appel, aucun crédit utilisé
+python -m membraneai.cli review --pred runs/unet/pred
+
+# Appels réels, d'abord sur une image
+export MEMBRANEAI_ANTHROPIC_KEY=...   # clé fournie par le hackathon
+python -m membraneai.cli review --pred runs/unet/pred --run --limit 1 --no-report
+python -m membraneai.cli review --pred runs/unet/pred --run
+```
+
+**Crédits :** le pipeline utilise uniquement la clé API fournie par le hackathon, lue dans `MEMBRANEAI_ANTHROPIC_KEY`. Il ne lit jamais `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` ni un profil `ant auth login`, et refuse de tourner si la variable est vide. N'y mettez pas une clé personnelle : les crédits personnels de l'équipe ne doivent pas servir au hackathon. Ne mettez jamais la clé dans le code ni dans le dépôt.
+
+Modèle : `claude-opus-5-5`, avec repli automatique côté serveur si une requête est refusée. Une revue coûte un appel par image, le rapport un appel.
