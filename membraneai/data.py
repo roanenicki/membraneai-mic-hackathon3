@@ -25,7 +25,8 @@ from scipy import ndimage as ndi
 from skimage import io as skio
 from skimage import morphology, transform
 
-PIXEL_NM = {"TEM": 15.61, "SBFSEM": 7.0}  # nm per pixel (challenge README)
+PIXEL_NM = {"TEM": 15.61, "SBFSEM": 7.0}  # nm per pixel, fallback only (challenge README)
+_PX_CACHE: dict[str, float] = {}
 ANNOT_RE = re.compile(r"[ _\-]*basal+a?mina$", re.IGNORECASE)  # also catches the misspelt "Basallmina"
 IMG_EXT = (".tif", ".tiff", ".png")
 
@@ -41,6 +42,47 @@ def _rso(mask, size):
 
 def modality(path: str) -> str:
     return "SBFSEM" if "SBF" in path.upper() else "TEM"
+
+
+def pixel_nm(path: str | None, fallback: str = "TEM") -> float:
+    """Pixel size of one image file in nm, read from its own metadata.
+
+    The TEM magnification varies between files (about 2.5-26 nm per pixel), so a single
+    value per modality is wrong. Order: OME PhysicalSizeX, then the TIFF XResolution tag
+    with its unit. Falls back to the modality default when the file has neither.
+    Thanks to Md Sakib Hasan Khan for spotting this and checking it against TEM_metadata.pdf.
+    """
+    if not path:
+        return PIXEL_NM[fallback]
+    if path in _PX_CACHE:
+        return _PX_CACHE[path]
+    default = PIXEL_NM[modality(path)]
+    px = None
+    if path.lower().endswith((".tif", ".tiff")):
+        try:
+            with tifffile.TiffFile(path) as tf:
+                page = tf.pages[0]
+                desc = tf.ome_metadata or page.tags.get("ImageDescription", None)
+                desc = desc if isinstance(desc, str) else getattr(desc, "value", "") or ""
+                m = re.search(r'PhysicalSizeX="([0-9.eE+-]+)"', desc)
+                if m:
+                    unit = re.search(r'PhysicalSizeXUnit="([^"]+)"', desc)
+                    unit = unit.group(1) if unit else "nm"
+                    px = float(m.group(1)) * {"nm": 1.0, "µm": 1e3, "um": 1e3, "mm": 1e6}.get(unit, 1.0)
+                else:
+                    xr = page.tags.get("XResolution"); ru = page.tags.get("ResolutionUnit")
+                    if xr is not None:
+                        num, den = xr.value if isinstance(xr.value, tuple) else (xr.value, 1)
+                        per_unit = num / den if den else 0
+                        unit = int(getattr(ru, "value", 2)) if ru is not None else 2
+                        if per_unit > 0 and unit in (2, 3):
+                            px = (2.54e7 if unit == 2 else 1e7) / per_unit
+        except Exception:
+            px = None
+    if px is None or not (0.3 <= px <= 200):
+        px = default
+    _PX_CACHE[path] = float(px)
+    return _PX_CACHE[path]
 
 
 def read_gray(path: str) -> np.ndarray:
@@ -143,7 +185,7 @@ def load_samples(data_dir: str, masks_dir: str | None = None, crops_dir: str | N
         for a in annotated:
             base = ANNOT_RE.sub("", _stem(a)).lower()
             rp = by_stem.get(base)
-            px = PIXEL_NM[modality(a)]
+            px = pixel_nm(rp or a)
             lw = int(round(line_width_nm / px)) if line_width_nm else None
             try:
                 m = mask_from_annotation(a, rp, line_width_px=lw)
@@ -169,7 +211,7 @@ def load_samples(data_dir: str, masks_dir: str | None = None, crops_dir: str | N
             if m.shape != img.shape:
                 print("skip (shape)", mp)
                 continue
-            labelled[base] = Sample(_stem(rp), img, m, PIXEL_NM[modality(rp)], "team", {"mask": mp, "raw": rp})
+            labelled[base] = Sample(_stem(rp), img, m, pixel_nm(rp), "team", {"mask": mp, "raw": rp})
 
     if crops_dir and os.path.isdir(crops_dir):
         for ip in sorted(glob.glob(os.path.join(crops_dir, "*_img.png"))):
@@ -181,7 +223,7 @@ def load_samples(data_dir: str, masks_dir: str | None = None, crops_dir: str | N
                                               PIXEL_NM[modality(name)], "crop", {"img": ip})
 
     lab_raw = {s.meta.get("raw") for s in labelled.values()}
-    unlabelled = [Sample(_stem(f), None, None, PIXEL_NM[modality(f)], "raw", {"raw": f})
+    unlabelled = [Sample(_stem(f), None, None, pixel_nm(f), "raw", {"raw": f})
                   for f in raw if f not in lab_raw]
     if verbose:
         srcs = {}
@@ -226,7 +268,7 @@ def split_by_image(samples: list[Sample], val_frac: float = 0.25, seed: int = 0,
     rng = np.random.default_rng(seed)
     train, val = [], []
     for mod in ("TEM", "SBFSEM"):
-        group = [s for s in samples if s.px_nm == PIXEL_NM[mod]]
+        group = [s for s in samples if modality(str(s.meta.get("raw") or s.meta.get("annot") or s.name)) == mod]
         idx = rng.permutation(len(group))
         k = int(round(len(group) * val_frac)) if len(group) > 1 else 0
         if len(group) >= 2:
