@@ -4,6 +4,7 @@
   python -m membraneai.cli predict --data DATA --ckpt runs/unet1/best.pt --out runs/unet1/pred
 """
 import argparse
+import glob
 import json
 import os
 
@@ -62,7 +63,7 @@ def cmd_train(a):
 def cmd_predict(a):
     from skimage import io as skio
     from skimage import morphology
-    from .data import find_images, modality, PIXEL_NM, read_gray
+    from .data import find_images, modality, pixel_nm, read_gray
     from .engine import load_model, predict_prob
     from .metrics import quantify, _rso
     import matplotlib
@@ -74,7 +75,7 @@ def cmd_predict(a):
     raw, _ = find_images(a.data)
     rows = []
     for i, f in enumerate(raw):
-        img = read_gray(f); px = PIXEL_NM[modality(f)]
+        img = read_gray(f); px = pixel_nm(f)
         prob = predict_prob(model, img, px, cfg["target_nm"], cfg["tile"], tta=not a.no_tta)
         m = _rso(prob > a.thr, int(a.min_area_nm2 / px ** 2))
         stem = os.path.splitext(os.path.basename(f))[0]
@@ -90,6 +91,30 @@ def cmd_predict(a):
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(a.out, "quantification.csv"), index=False)
     print(df.groupby("modality")[["thickness_mean_nm", "irregularity_cv", "continuity_index", "interruptions_per_10um"]].describe().T)
+
+
+def cmd_requantify(a):
+    """Recompute quantification.csv from saved masks with each file's own pixel size."""
+    from .data import find_images, modality, pixel_nm, read_gray
+    from .metrics import quantify
+    raw, _ = find_images(a.data)
+    by_stem = {os.path.splitext(os.path.basename(f))[0]: f for f in raw}
+    qpath = os.path.join(a.pred, "quantification.csv")
+    if os.path.exists(qpath) and not os.path.exists(qpath.replace(".csv", "_fixed_px.csv")):
+        os.replace(qpath, qpath.replace(".csv", "_fixed_px.csv"))  # keep the old values
+    rows = []
+    for mp in sorted(glob.glob(os.path.join(a.pred, "masks", "*_mask.png"))):
+        stem = os.path.basename(mp)[:-len("_mask.png")]
+        f = by_stem.get(stem)
+        if f is None:
+            continue
+        m = read_gray(mp) > 0.5
+        px = pixel_nm(f)
+        rows.append({"image": stem, "modality": modality(f), "px_nm": round(px, 4), **quantify(m, px)})
+    df = pd.DataFrame(rows)
+    df.to_csv(qpath, index=False)
+    print(df[["image", "px_nm", "total_length_um", "thickness_mean_nm", "continuity_index"]].round(3).to_string(index=False))
+    print(f"{len(df)} images requantified -> {qpath}")
 
 
 def cmd_review(a):
@@ -124,6 +149,8 @@ def main(argv=None):
     p.add_argument("--thr", type=float, default=0.5)
     p.add_argument("--min-area-nm2", type=float, default=2e5)
     p.add_argument("--no-tta", action="store_true")
+    q = sub.add_parser("requantify", help="recompute measurements from saved masks with per-file pixel sizes")
+    q.add_argument("--data", required=True); q.add_argument("--pred", required=True); q.set_defaults(fn=cmd_requantify)
     r = sub.add_parser("review", help="overlay review and report by Claude (dry run by default)")
     r.set_defaults(fn=cmd_review)
     r.add_argument("--pred", required=True, help="dossier de sortie de 'predict'")
