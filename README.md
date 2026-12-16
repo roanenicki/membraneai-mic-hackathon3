@@ -19,13 +19,13 @@ Validation on 2 whole images held out from training (Os80_IIb_17 and Os80_IIb_38
 | **U-Net + clDice (ours)** | **0.566** | **0.397** | **0.699** |
 
 - **Review by Claude (46 TEM images):** measurements rated partial for 12 images (kept) and not reliable for 34 (left out); 8 segmentations rated poor.
-- **On the 12 retained images:** 829 µm of membrane traced, continuity index 0.41 ± 0.19, 0.41 ± 0.47 interruptions per 10 µm, relative thickness 238 ± 49 nm.
-- **Limits:** thickness is relative, because the annotations are fixed-width strokes (the network learns the stroke width, not the 50–100 nm lamina). Validation rests on 2 images, and the review doubts that the structure annotated on image 17 is a basement membrane.
+- **On the 12 retained images** (each file's own pixel size): 350 µm of membrane traced, continuity index 0.41 ± 0.19, 1.96 ± 1.17 interruptions per 10 µm, mask width 97 ± 36 nm.
+- **Limits:** the mask width is not a validated thickness, because the annotations are fixed-width strokes (the network learns the stroke width, not the lamina densa). The TEM pixel size varies between files (2.55–25.73 nm); measurements use each file's own value (fix spotted by Md), but the model was trained assuming 15.61 nm/pixel. Validation rests on 2 images, and the review doubts that the structure annotated on image 17 is a basement membrane.
 
 ## Method
 
 1. **Masks** read from the organizers' coloured annotations (`*_Basallamina.tif`, 9 images).
-2. **Rescale** every image to 14 nm per pixel (TEM is 15.61 nm/px, SBF-SEM 7 nm/px).
+2. **Rescale** every image to 14 nm per pixel. The pixel size is read from each file's metadata (TEM 2.55–25.73 nm/px, SBF-SEM 7 nm/px).
 3. **U-Net** with an EfficientNet-B3 encoder pretrained on ImageNet, 512 px tiles sampled around the membrane.
 4. **Loss:** Dice + BCE + soft-clDice (Shit et al., CVPR 2021) after 3 warm-up epochs, so breaks in the membrane are penalised.
 5. **Inference:** sliding window with smooth blending and flip TTA.
@@ -57,7 +57,7 @@ No data? `python tests/make_synthetic.py /tmp/synth`, then the same commands wit
 
 ```
 membraneai/   data loading, model, losses, metrics, quantification, Claude review, CLI
-notebooks/    01 starter baseline (ridge filter) · 02 U-Net + clDice pipeline (final)
+notebooks/    01 starter baseline (ridge filter) · 02 U-Net + clDice pipeline (final) · 03 Md's calibrated TEM and SBF-SEM quantification
 tests/        synthetic data generator
 ```
 
