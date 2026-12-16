@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "MembraneAI: basement membrane segmentation and quantification in lung TEM images (ML for Microscopy Hackathon 3, challenge 1.11)"
+type: software
+authors:
+  - family-names: Hyonta
+    given-names: Bleriot
+    alias: roanenicki
+  - family-names: Di Palma
+    given-names: Giuseppe
+  - family-names: Khan
+    given-names: Md Sakib Hasan
+  - family-names: Dongmo
+    given-names: Vincess
+repository-code: "https://github.com/roanenicki/membraneai-mic-hackathon3"
+license: MIT
+version: "1.0"
+date-released: "2026-12-16"
