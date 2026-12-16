@@ -32,7 +32,7 @@ Validation on 2 whole images held out from training (Os80_IIb_17 and Os80_IIb_38
 6. **Quantification** along the mask skeleton: relative thickness (mean, median, p10, p90, CV), total length, number of segments, continuity index (longest segment ÷ total length), interruptions (segment ends less than 1.5 µm apart) per 10 µm.
 7. **Review by Claude** (`claude-opus-5-5`): each raw image is shown beside its predicted mask; Claude flags false positives (collagen, cell membranes), missed segments and artificial gaps, and rates whether the image's measurements can be trusted. A report is drafted from the numbers only.
 
-Details: [PIPELINE.md](PIPELINE.md). Two-page summary: [docs/MembraneAI_summary.pdf](docs/MembraneAI_summary.pdf). Video: https://youtu.be/fE2dp4IFbZ0
+Details: [PIPELINE.md](PIPELINE.md). Two-page summary: [docs/MembraneAI_summary.pdf](docs/MembraneAI_summary.pdf). Video: https://youtu.be/YJgDIrPooDE
 
 ## Quick start
 
