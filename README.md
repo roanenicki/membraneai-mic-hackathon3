@@ -16,7 +16,7 @@ Validation on 2 whole images held out from training (Os80_IIb_17 and Os80_IIb_38
 | Method | Dice | IoU | clDice |
 |---|---|---|---|
 | Sato ridge filter (untuned) | 0.014 | 0.007 | 0.015 |
-| **U-Net + clDice (ours)** | **0.566** | **0.397** | **0.694** |
+| **U-Net + clDice (ours)** | **0.566** | **0.397** | **0.699** |
 
 - **Review by Claude (46 TEM images):** measurements rated partial for 12 images (kept) and not reliable for 34 (left out); 8 segmentations rated poor.
 - **On the 12 retained images:** 829 µm of membrane traced, continuity index 0.41 ± 0.19, 0.41 ± 0.47 interruptions per 10 µm, relative thickness 238 ± 49 nm.
