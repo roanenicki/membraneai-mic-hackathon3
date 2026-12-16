@@ -26,7 +26,7 @@ from skimage import io as skio
 from skimage import morphology, transform
 
 PIXEL_NM = {"TEM": 15.61, "SBFSEM": 7.0}  # nm per pixel (challenge README)
-ANNOT_RE = re.compile(r"[ _\-]*basall?amina$", re.IGNORECASE)
+ANNOT_RE = re.compile(r"[ _\-]*basal+a?mina$", re.IGNORECASE)  # also catches the misspelt "Basallmina"
 IMG_EXT = (".tif", ".tiff", ".png")
 
 def _rso(mask, size):
