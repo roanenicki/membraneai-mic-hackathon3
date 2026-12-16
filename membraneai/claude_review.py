@@ -1,22 +1,22 @@
-"""Couche Claude au-dessus du U-Net (défi 1.11).
+"""Claude layer on top of the U-Net (challenge 1.11).
 
-Deux fonctions :
+Two functions:
 
-* ``review_overlays`` : Claude regarde chaque overlay (image + masque prédit)
-  avec sa ligne de quantification, et signale les erreurs probables
-  (collagène pris pour la lame basale, segments manqués, coupures
-  artificielles, bruit). Sortie : ``claude_review.jsonl`` + ``claude_review.csv``.
-* ``write_report`` : Claude rédige, à partir de ``quantification.csv`` et de la
-  revue, une interprétation biologique prudente pour le résumé de 1 à 2 pages.
-  Sortie : ``claude_report.md``.
+* ``review_overlays``: Claude looks at each overlay (image + predicted mask)
+  with its quantification row and flags likely errors (collagen taken for
+  the basal lamina, missed segments, artificial gaps, noise).
+  Output: ``claude_review.jsonl`` + ``claude_review.csv``.
+* ``write_report``: from ``quantification.csv`` and the review, Claude writes
+  a cautious biological interpretation for the 1-2 page summary.
+  Output: ``claude_report.md``.
 
-Crédits : seule la clé fournie par le hackathon est utilisée, lue dans la
-variable d'environnement ``MEMBRANEAI_ANTHROPIC_KEY``. Le code ne lit jamais
-``ANTHROPIC_API_KEY``, ``ANTHROPIC_AUTH_TOKEN`` ni un profil ``ant auth login``,
-pour qu'aucun appel ne parte sur un autre compte par erreur.
+Credits: only the key provided by the hackathon is used, read from the
+``MEMBRANEAI_ANTHROPIC_KEY`` environment variable. The code never reads
+``ANTHROPIC_API_KEY``, ``ANTHROPIC_AUTH_TOKEN`` or an ``ant auth login`` profile,
+so that no call goes to another account by mistake.
 
-Par défaut tout tourne en mode simulation (``dry_run=True``) : les requêtes
-sont écrites dans ``claude_requests_preview.json`` et aucun appel n'est fait.
+By default everything runs as a dry run (``dry_run=True``): the requests are
+written to ``claude_requests_preview.json`` and no call is made.
 """
 from __future__ import annotations
 
@@ -33,25 +33,25 @@ MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 REVIEW_SYSTEM = (
-    "Tu es un expert en microscopie électronique du poumon humain (TEM et SBF-SEM). "
-    "On te montre une image et, en surimpression, le masque de lame basale prédit par un U-Net. "
-    "La lame basale est une couche fine (environ 50 à 100 nm) et continue sous l'épithélium "
-    "alvéolaire et l'endothélium capillaire. Les erreurs typiques sont : fibres de collagène "
-    "ou membranes cellulaires prises pour la lame, segments réels manqués, coupures "
-    "artificielles d'une lame continue, petits fragments de bruit. "
-    "Juge seulement ce que l'image montre. Si l'image ne permet pas de trancher, dis-le. "
-    "Réponds en français."
+    "You are an expert in electron microscopy of the human lung (TEM and SBF-SEM). "
+    "You are shown an image and, overlaid, the basal lamina mask predicted by a U-Net. "
+    "The basal lamina is a thin (about 50-100 nm), continuous layer under the alveolar "
+    "epithelium and the capillary endothelium. Typical errors are: collagen fibres or cell "
+    "membranes taken for the lamina, real segments missed, artificial breaks in a continuous "
+    "lamina, small noise fragments. "
+    "Judge only what the image shows. If the image does not allow a decision, say so. "
+    "Answer in English."
 )
 
 REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "verdict": {"type": "string", "enum": ["ok", "a_verifier", "mauvais"]},
-        "confidence": {"type": "string", "enum": ["faible", "moyenne", "haute"]},
+        "verdict": {"type": "string", "enum": ["ok", "to_check", "poor"]},
+        "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
         "false_positives": {"type": "string"},
         "missed_segments": {"type": "string"},
         "artificial_gaps": {"type": "string"},
-        "quantification_trust": {"type": "string", "enum": ["fiable", "partielle", "non_fiable"]},
+        "quantification_trust": {"type": "string", "enum": ["reliable", "partial", "not_reliable"]},
         "comment": {"type": "string"},
     },
     "required": [
@@ -62,16 +62,16 @@ REVIEW_SCHEMA: dict[str, Any] = {
 }
 
 REPORT_SYSTEM = (
-    "Tu aides une équipe de hackathon à rédiger le résumé scientifique (1 à 2 pages) de sa "
-    "solution au défi 1.11 : segmentation et quantification de la lame basale dans des images "
-    "TEM et SBF-SEM de poumon humain. Tu reçois les mesures automatiques par image et la revue "
-    "visuelle de chaque segmentation. Écris en français, en Markdown, avec ces parties : "
-    "1) Méthode en bref, 2) Résultats chiffrés (moyennes et dispersion par modalité, en nm et µm), "
-    "3) Interprétation biologique prudente (épaisseur, continuité, interruptions, irrégularité, "
-    "et ce qu'elles peuvent signifier pour le remodelage de la lame), 4) Limites (images écartées "
-    "par la revue, faible nombre d'annotations, biais possibles), 5) Pistes. "
-    "N'invente aucun chiffre : n'utilise que ceux fournis. Écarte ou signale les images dont la "
-    "revue dit que la quantification n'est pas fiable. Ne donne aucun diagnostic médical."
+    "You help a hackathon team write the scientific summary (1-2 pages) of its solution to "
+    "challenge 1.11: segmentation and quantification of the basal lamina in TEM and SBF-SEM "
+    "images of human lung. You receive the automatic per-image measurements and the visual "
+    "review of each segmentation. Write in English, in Markdown, with these parts: "
+    "1) Method in brief, 2) Quantitative results (means and spread per modality, in nm and um), "
+    "3) Cautious biological interpretation (thickness, continuity, interruptions, irregularity, "
+    "and what they may mean for lamina remodelling), 4) Limitations (images excluded by the "
+    "review, few annotations, possible biases), 5) Next steps. "
+    "Do not invent any number: use only those provided. Exclude or flag the images whose "
+    "review says the quantification is not reliable. Give no medical diagnosis."
 )
 
 
@@ -80,14 +80,14 @@ class MissingKeyError(RuntimeError):
 
 
 def make_client():
-    """Client Anthropic construit uniquement avec la clé du hackathon."""
+    """Anthropic client built only from the hackathon key."""
     key = os.environ.get(KEY_ENV, "").strip()
     if not key:
         raise MissingKeyError(
-            f"La variable {KEY_ENV} est vide. Mettez-y la clé API fournie par le hackathon "
-            "(pas une clé personnelle), puis relancez avec --run."
+            f"{KEY_ENV} is empty. Put the API key provided by the hackathon in it "
+            "(not a personal key), then run again with --run."
         )
-    import anthropic  # import tardif : le mode simulation n'en a pas besoin
+    import anthropic  # late import: the dry run does not need it
 
     return anthropic.Anthropic(api_key=key)
 
@@ -123,7 +123,7 @@ def collect_items(pred_dir: Path) -> list[ReviewItem]:
 
 
 def review_request(item: ReviewItem, effort: str = "medium") -> dict[str, Any]:
-    """Corps de la requête Messages pour une image (sans clé, sans appel)."""
+    """Messages request body for one image (no key, no call)."""
     return {
         "model": MODEL,
         "max_tokens": 4000,
@@ -140,10 +140,10 @@ def review_request(item: ReviewItem, effort: str = "medium") -> dict[str, Any]:
                 {"type": "image", "source": {
                     "type": "base64", "media_type": "image/png", "data": _b64_png(item.overlay)}},
                 {"type": "text", "text": (
-                    f"Image : {item.image}\n"
-                    "Gauche : image brute. Droite : masque prédit en surimpression (si présent).\n"
-                    f"Mesures automatiques :\n{_fmt_row(item.quant)}\n\n"
-                    "Évalue cette segmentation."
+                    f"Image: {item.image}\n"
+                    "Left: raw image. Right: predicted mask overlaid (if any).\n"
+                    f"Automatic measurements:\n{_fmt_row(item.quant)}\n\n"
+                    "Assess this segmentation."
                 )},
             ],
         }],
@@ -152,15 +152,15 @@ def review_request(item: ReviewItem, effort: str = "medium") -> dict[str, Any]:
 
 def _parse_json_text(response) -> dict[str, Any]:
     if response.stop_reason == "refusal":
-        return {"verdict": "a_verifier", "confidence": "faible", "false_positives": "",
+        return {"verdict": "to_check", "confidence": "low", "false_positives": "",
                 "missed_segments": "", "artificial_gaps": "",
-                "quantification_trust": "partielle", "comment": "Claude a refusé cette image."}
+                "quantification_trust": "partial", "comment": "Claude declined this image."}
     text = next(b.text for b in response.content if b.type == "text")
     return json.loads(text)
 
 
 def _preview(path: Path, requests: Iterable[dict[str, Any]]) -> int:
-    """Écrit les requêtes sans les images (trop lourdes) et renvoie leur nombre."""
+    """Write the requests without the images (too large) and return how many there are."""
     out = []
     for r in requests:
         r = json.loads(json.dumps(r))
@@ -168,7 +168,7 @@ def _preview(path: Path, requests: Iterable[dict[str, Any]]) -> int:
             if isinstance(m["content"], list):
                 for c in m["content"]:
                     if c.get("type") == "image":
-                        c["source"]["data"] = f"<png base64, {len(c['source']['data'])} caractères>"
+                        c["source"]["data"] = f"<png base64, {len(c['source']['data'])} characters>"
         out.append(r)
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
     return len(out)
@@ -179,11 +179,11 @@ def review_overlays(pred_dir: str | Path, dry_run: bool = True, effort: str = "m
     pred_dir = Path(pred_dir)
     items = collect_items(pred_dir)[:limit] if limit else collect_items(pred_dir)
     if not items:
-        raise FileNotFoundError(f"Aucun overlay trouvé dans {pred_dir}/overlays avec quantification.csv")
+        raise FileNotFoundError(f"No overlay found in {pred_dir}/overlays with quantification.csv")
     if dry_run:
         n = _preview(pred_dir / "claude_requests_preview.json",
                      (review_request(i, effort) for i in items))
-        print(f"[simulation] {n} requêtes de revue préparées, aucun appel, aucun crédit utilisé.")
+        print(f"[dry run] {n} review requests prepared, no call made, no credit used.")
         return pred_dir / "claude_requests_preview.json"
 
     client = client or make_client()
@@ -206,9 +206,9 @@ def review_overlays(pred_dir: str | Path, dry_run: bool = True, effort: str = "m
 def report_request(pred_dir: Path, effort: str = "high") -> dict[str, Any]:
     quant = (pred_dir / "quantification.csv").read_text()
     rev_path = pred_dir / "claude_review.csv"
-    review = rev_path.read_text() if rev_path.exists() else "(pas de revue disponible)"
+    review = rev_path.read_text() if rev_path.exists() else "(no review available)"
     val_path = pred_dir.parent / "val_scores.csv"
-    val = val_path.read_text() if val_path.exists() else "(scores de validation absents)"
+    val = val_path.read_text() if val_path.exists() else "(no validation scores)"
     return {
         "model": MODEL,
         "max_tokens": 16000,
@@ -217,10 +217,10 @@ def report_request(pred_dir: Path, effort: str = "high") -> dict[str, Any]:
         "fallbacks": "default",
         "output_config": {"effort": effort},
         "messages": [{"role": "user", "content": (
-            f"Scores de validation (Dice, IoU, clDice, comparés à la référence Sato) :\n{val}\n\n"
-            f"Mesures par image (quantification.csv) :\n{quant}\n\n"
-            f"Revue visuelle par image (claude_review.csv) :\n{review}\n\n"
-            "Rédige le résumé."
+            f"Validation scores (Dice, IoU, clDice, against the Sato baseline):\n{val}\n\n"
+            f"Per-image measurements (quantification.csv):\n{quant}\n\n"
+            f"Per-image visual review (claude_review.csv):\n{review}\n\n"
+            "Write the summary."
         )}],
     }
 
@@ -232,14 +232,14 @@ def write_report(pred_dir: str | Path, dry_run: bool = True, effort: str = "high
     if dry_run:
         out = pred_dir / "claude_report_request_preview.json"
         _preview(out, [req])
-        print("[simulation] requête du rapport préparée, aucun appel, aucun crédit utilisé.")
+        print("[dry run] report request prepared, no call made, no credit used.")
         return out
     client = client or make_client()
     resp = client.beta.messages.create(**req)
     if resp.stop_reason == "refusal":
-        raise RuntimeError("Claude a refusé de rédiger le rapport.")
+        raise RuntimeError("Claude declined to write the report.")
     text = "\n".join(b.text for b in resp.content if b.type == "text")
     out = pred_dir / "claude_report.md"
     out.write_text(text)
-    print(f"Rapport écrit : {out}")
+    print(f"Report written: {out}")
     return out

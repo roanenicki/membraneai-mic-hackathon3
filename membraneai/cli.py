@@ -79,7 +79,7 @@ def cmd_predict(a):
         m = _rso(prob > a.thr, int(a.min_area_nm2 / px ** 2))
         stem = os.path.splitext(os.path.basename(f))[0]
         skio.imsave(os.path.join(a.out, "masks", stem + "_mask.png"), (m * 255).astype(np.uint8), check_contrast=False)
-        # gauche : image brute ; droite : masque prédit en surimpression (lisible par la revue Claude)
+        # left: raw image; right: predicted mask overlaid (read by the Claude review)
         fig, axs = plt.subplots(1, 2, figsize=(16, 8))
         axs[0].imshow(img, cmap="gray")
         axs[1].imshow(img, cmap="gray"); axs[1].imshow(np.ma.masked_where(~m, m), cmap="autumn", alpha=0.5)
@@ -124,14 +124,14 @@ def main(argv=None):
     p.add_argument("--thr", type=float, default=0.5)
     p.add_argument("--min-area-nm2", type=float, default=2e5)
     p.add_argument("--no-tta", action="store_true")
-    r = sub.add_parser("review", help="revue des overlays et rapport par Claude (simulation par défaut)")
+    r = sub.add_parser("review", help="overlay review and report by Claude (dry run by default)")
     r.set_defaults(fn=cmd_review)
     r.add_argument("--pred", required=True, help="dossier de sortie de 'predict'")
     r.add_argument("--run", action="store_true",
-                   help="faire vraiment les appels (utilise les crédits de la clé MEMBRANEAI_ANTHROPIC_KEY)")
-    r.add_argument("--limit", type=int, default=None, help="ne revoir que les N premières images")
+                   help="really make the calls (uses the credits of the MEMBRANEAI_ANTHROPIC_KEY key)")
+    r.add_argument("--limit", type=int, default=None, help="review only the first N images")
     r.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
-    r.add_argument("--no-report", action="store_true", help="revue seule, sans rapport")
+    r.add_argument("--no-report", action="store_true", help="review only, no report")
     a = ap.parse_args(argv)
     a.fn(a)
 

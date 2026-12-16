@@ -3,49 +3,71 @@
 **Challenge 1.11 – AI-Powered Basement Membrane Segmentation and Quantification**
 (Charité – Universitätsmedizin Berlin / Humboldt University of Berlin)
 
-Automated segmentation of basement membranes (basal lamina) in electron micrographs of human lung tissue (TEM + SBF-SEM), and quantification of their thickness, continuity, interruptions and irregularities.
+We segment the basement membrane (basal lamina) of the human lung on transmission electron microscopy (TEM) images with a pretrained U-Net and a topology-aware loss (clDice), turn the mask into physical measurements (length, continuity, interruptions, relative thickness), and have Claude review every segmentation before the numbers are reported.
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/roanenicki/membraneai-mic-hackathon3/blob/main/notebooks/02_unet_cldice_colab.ipynb)
+
+## Results (final run)
+
+Validation on 2 whole images held out from training (Os80_IIb_17 and Os80_IIb_38), best checkpoint with flip TTA:
+
+| Method | Dice | IoU | clDice |
+|---|---|---|---|
+| Sato ridge filter (untuned) | 0.014 | 0.007 | 0.015 |
+| **U-Net + clDice (ours)** | **0.566** | **0.397** | **0.694** |
+
+- **Review by Claude (46 TEM images):** measurements rated partial for 12 images (kept) and not reliable for 34 (left out); 8 segmentations rated poor.
+- **On the 12 retained images:** 829 µm of membrane traced, continuity index 0.41 ± 0.19, 0.41 ± 0.47 interruptions per 10 µm, relative thickness 238 ± 49 nm.
+- **Limits:** thickness is relative, because the annotations are fixed-width strokes (the network learns the stroke width, not the 50–100 nm lamina). Validation rests on 2 images, and the review doubts that the structure annotated on image 17 is a basement membrane.
+
+## Method
+
+1. **Masks** read from the organizers' coloured annotations (`*_Basallamina.tif`, 9 images).
+2. **Rescale** every image to 14 nm per pixel (TEM is 15.61 nm/px, SBF-SEM 7 nm/px).
+3. **U-Net** with an EfficientNet-B3 encoder pretrained on ImageNet, 512 px tiles sampled around the membrane.
+4. **Loss:** Dice + BCE + soft-clDice (Shit et al., CVPR 2021) after 3 warm-up epochs, so breaks in the membrane are penalised.
+5. **Inference:** sliding window with smooth blending and flip TTA.
+6. **Quantification** along the mask skeleton: relative thickness (mean, median, p10, p90, CV), total length, number of segments, continuity index (longest segment ÷ total length), interruptions (segment ends less than 1.5 µm apart) per 10 µm.
+7. **Review by Claude** (`claude-opus-5-5`): each raw image is shown beside its predicted mask; Claude flags false positives (collagen, cell membranes), missed segments and artificial gaps, and rates whether the image's measurements can be trusted. A report is drafted from the numbers only.
+
+Details: [PIPELINE.md](PIPELINE.md).
+
+## Quick start
+
+1. Download the TIF folders from the [NOMAD dataset](https://nomad.physik.hu-berlin.de/projects/NE1mfyAZTMGXYMzBg_bhCQ) (CC BY 4.0) into `MyDrive/MembraneAI/data/` on Google Drive.
+2. Open `notebooks/02_unet_cldice_colab.ipynb` in Colab (badge above) with a T4 GPU and run the cells in order. Training takes about 25 minutes.
+3. For the Claude review, add the hackathon API key to the Colab secrets as `MEMBRANEAI_ANTHROPIC_KEY`. Without it the review runs as a dry run and spends nothing.
+
+Command line:
+
+```bash
+pip install -r requirements.txt
+python -m membraneai.cli check   --data DATA --out runs/check
+python -m membraneai.cli train   --data DATA --out runs/unet --epochs 40 --val-names Os80_IIb_17,Os80_IIb_38
+python -m membraneai.cli predict --data DATA --ckpt runs/unet/best.pt --out runs/unet/pred
+python -m membraneai.cli review  --pred runs/unet/pred            # dry run
+python -m membraneai.cli review  --pred runs/unet/pred --run      # real calls
+```
+
+No data? `python tests/make_synthetic.py /tmp/synth`, then the same commands with `--data /tmp/synth --weights none`.
+
+## Repository
+
+```
+membraneai/   data loading, model, losses, metrics, quantification, Claude review, CLI
+notebooks/    01 starter baseline (ridge filter) · 02 U-Net + clDice pipeline (final)
+tests/        synthetic data generator
+```
 
 ## Team
 
 | Member | Role |
 |---|---|
-| Bleriot (team lead) | Data pipeline, segmentation model, quantification, Streamlit demo |
-| Giuseppe Di Palma | Electron microscopy lead: interpretation, annotation review, metric definition |
-| Irene González López | Data & biology: dataset exploration, annotation, biological context |
+| Bleriot Hyonta | Team lead |
+| Giuseppe Di Palma | Pipeline, electron microscopy interpretation |
+| Md Sakib Hasan Khan | Measurements |
+| Vincess Dongmo | ML and pipeline |
 
-## Data
+## License
 
-Official dataset (NOMAD, CC BY 4.0): https://nomad.physik.hu-berlin.de/projects/NE1mfyAZTMGXYMzBg_bhCQ
-
-| | TEM | SBF-SEM |
-|---|---|---|
-| Image size | 2048 × 2105 px | 4638 × 4068 px |
-| Pixel size | 15.61 nm | 7 nm |
-| Type | 8-bit greyscale | 8-bit greyscale |
-
-Data is **not** stored in this repo. Download the TIF folders from NOMAD into `MyDrive/MembraneAI/data/` (Google Drive) to use the Colab notebooks.
-
-## Quick start (Colab)
-
-Open `notebooks/01_starter_baseline.ipynb` in Colab:
-`https://colab.research.google.com/github/roanenicki/membraneai-mic-hackathon3/blob/main/notebooks/01_starter_baseline.ipynb`
-
-Use **File → Save a copy in Drive** to keep your own edits.
-
-## Plan
-
-| When (UTC+1) | Goal |
-|---|---|
-| Dec 14 (evening) | Read the challenge, explore the data, repo + Colab ready |
-| Dec 15 | Kick-off 15:00 · first 20–30 annotated crops · data loader + baseline segmentation |
-| Dec 16 | U-Net training · thickness/continuity metrics · validation by Giuseppe |
-| Dec 17 (morning) | Streamlit demo · slides · final submission |
-
-## Repo structure
-
-```
-notebooks/   Colab notebooks (exploration, baseline, training)
-src/         Reusable code (data loading, metrics, models)
-app/         Streamlit demo
-results/     Metrics CSV and figures (small files only)
-```
+MIT. The dataset is CC BY 4.0 (NOMAD).
