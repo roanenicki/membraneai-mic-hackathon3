@@ -20,7 +20,7 @@ Validation on 2 whole images held out from training (Os80_IIb_17 and Os80_IIb_38
 
 - **Review by Claude (46 TEM images):** measurements rated partial for 12 images (kept) and not reliable for 34 (left out); 8 segmentations rated poor.
 - **On the 12 retained images** (each file's own pixel size): 350 µm of membrane traced, continuity index 0.41 ± 0.19, 1.96 ± 1.17 interruptions per 10 µm, mask width 97 ± 36 nm.
-- **Limits:** the mask width is not a validated thickness, because the annotations are fixed-width strokes (the network learns the stroke width, not the lamina densa). The TEM pixel size varies between files (2.55–25.73 nm); measurements use each file's own value (fix spotted by Md), but the model was trained assuming 15.61 nm/pixel. Validation rests on 2 images, and the review doubts that the structure annotated on image 17 is a basement membrane.
+- **Limits:** the mask width is not a validated thickness, because the annotations are fixed-width strokes (the network learns the stroke width, not the lamina densa). The TEM pixel size varies between files (2.55–25.73 nm); measurements use each file's own value (fix spotted by Md), but the model was trained assuming 15.61 nm/pixel. Validation rests on 2 images, split by file: about two-thirds of validation image 17 shows the same tissue as training image 11 at another magnification (found by Giuseppe Di Palma), so image 17 likely flatters the scores; image 38 has no such overlap (Dice 0.513, clDice 0.668). The review also doubts that the structure annotated on image 17 is a basement membrane.
 
 ## Method
 
